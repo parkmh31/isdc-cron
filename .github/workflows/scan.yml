@@ -22,3 +22,5 @@ jobs:
           QUERY: ${{ inputs.query }}
         run: |
           curl -sS --fail-with-body --max-time 150 -H "authorization: Bearer $CRON_SECRET" "https://isdc-push.vercel.app/api/ai-cron${QUERY:+?$QUERY}"
+          # 다시보기 타임라인 간추리기(서버가 20분에 한 번만 실제로 돎)
+          if [ -z "$QUERY" ]; then echo; curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "https://isdc-push.vercel.app/api/ai-cron?vod=1" || true; fi
