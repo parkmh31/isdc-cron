@@ -1,4 +1,6 @@
-# 10분마다 ISDC 중앙 캘린더 서버를 깨워 새 공지를 AI 로 읽게 합니다. (새 글이 없으면 AI 를 부르지 않음)
+# 10분마다(매시 0 · 10 · … · 50분) ISDC 중앙 캘린더 서버를 깨워 새 공지를 AI 로 읽게 합니다. (새 글이 없으면 AI 를 부르지 않음)
+# GitHub 의 예약 실행은 자주 건너뛰어서(하루에 몇 번뿐일 때도 있음), 한 번 시작하면 5시간 40분 동안 10분마다 직접 깨우고
+# 끝날 때 스스로 다음 실행을 이어 붙입니다. 예약(cron)은 이 고리가 끊겼을 때 다시 잇는 용도로만 남겨 둡니다.
 name: scan
 on:
   schedule:
@@ -6,21 +8,39 @@ on:
   workflow_dispatch:
     inputs:
       query:
-        description: "(시험용) 주소 뒤에 붙일 값 — 예: backfill=2026-12-06, unfill=1"
+        description: "(시험용) 주소 뒤에 붙일 값 — 예: backfill=2026-12-06, unfill=1. 비우면 10분 고리를 시작"
         required: false
         default: ""
-permissions: {}
-concurrency: { group: scan, cancel-in-progress: false }
+permissions:
+  actions: write
+concurrency:
+  group: ${{ inputs.query && 'manual' || 'loop' }}
+  cancel-in-progress: false
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 355
     steps:
       - name: wake
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           QUERY: ${{ inputs.query }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          curl -sS --fail-with-body --max-time 150 -H "authorization: Bearer $CRON_SECRET" "https://isdc-push.vercel.app/api/ai-cron${QUERY:+?$QUERY}"
-          # 다시보기 타임라인 간추리기(서버가 20분에 한 번만 실제로 돎)
-          if [ -z "$QUERY" ]; then echo; curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "https://isdc-push.vercel.app/api/ai-cron?vod=1" || true; fi
+          U=https://isdc-push.vercel.app/api/ai-cron
+          if [ -n "$QUERY" ]; then
+            curl -sS --fail-with-body --max-time 150 -H "authorization: Bearer $CRON_SECRET" "$U?$QUERY"
+            exit 0
+          fi
+          END=$(( $(date +%s) + 20400 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            date -u +%T
+            curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "$U" | cut -c1-600 || true
+            echo
+            # 다시보기 타임라인 간추리기(서버가 20분에 한 번만 실제로 돎)
+            curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "$U?vod=1" | cut -c1-300 || true
+            echo
+            sleep $(( 600 - $(date +%s) % 600 ))
+          done
+          gh workflow run scan.yml -R "$REPO" || true
