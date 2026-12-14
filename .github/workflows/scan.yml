@@ -1,5 +1,5 @@
-# 1분마다(12-14 시험 기간 — 실제 배포 때 다시 맞출 것) ISDC 중앙 캘린더 서버를 깨워 새 공지를 AI 로 읽게 합니다. (새 글이 없으면 AI 를 부르지 않음)
-# GitHub 의 예약 실행은 자주 건너뛰어서(하루에 몇 번뿐일 때도 있음), 한 번 시작하면 5시간 40분 동안 1분마다 직접 깨우고
+# 5분마다(매시 0 · 5 · … · 55분) ISDC 중앙 캘린더 서버를 깨워 새 공지를 AI 로 읽게 합니다. (새 글이 없으면 AI 를 부르지 않음)
+# GitHub 의 예약 실행은 자주 건너뛰어서(하루에 몇 번뿐일 때도 있음), 한 번 시작하면 5시간 40분 동안 5분마다 직접 깨우고
 # 끝날 때 스스로 다음 실행을 이어 붙입니다. 예약(cron)은 이 고리가 끊겼을 때 다시 잇는 용도로만 남겨 둡니다.
 name: scan
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       query:
-        description: "(시험용) 주소 뒤에 붙일 값 — 예: backfill=2026-12-06, unfill=1. 비우면 1분 고리를 시작"
+        description: "(시험용) 주소 뒤에 붙일 값 — 예: backfill=2026-12-06, unfill=1. 비우면 5분 고리를 시작"
         required: false
         default: ""
 permissions:
@@ -39,10 +39,10 @@ jobs:
             curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "$U" | cut -c1-600 || true
             echo
             # 다시보기 타임라인 간추리기 등은 전처럼 10분에 한 번(매시 0 · 10 · …분 차례에만)
-            if [ $(( $(date +%s) % 600 )) -lt 60 ]; then
+            if [ $(( $(date +%s) % 600 )) -lt 300 ]; then
               curl -sS --max-time 150 -H "authorization: Bearer $CRON_SECRET" "$U?vod=1" | cut -c1-300 || true
               echo
             fi
-            sleep $(( 60 - $(date +%s) % 60 ))
+            sleep $(( 300 - $(date +%s) % 300 ))
           done
           gh workflow run scan.yml -R "$REPO" || true
